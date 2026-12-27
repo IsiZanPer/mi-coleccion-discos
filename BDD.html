@@ -1626,7 +1626,7 @@ try{ aplicarFuenteLetra(localStorage.getItem("tipo_letra") || "original"); }catc
     <div class="pc-titulo"><span class="l-mi">Mi</span>colección</div>
   </div>
   <div class="pc-texto" id="pc-texto">Cargando…</div>
-  <div class="pc-version">Versión 4.15</div>
+  <div class="pc-version">Versión 4.16</div>
   <div class="pc-barra"><span></span></div>
 </div>
 
@@ -2855,11 +2855,26 @@ function insigniaDiscos(a){
   return `<span class="badge-discos" title="Álbum de ${n} discos"><svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.6"/><circle cx="13" cy="7" r="5.6"/></svg>${n} CD</span>`;
 }
 
+// raw.githubusercontent.com limita mucho las peticiones: para MOSTRAR las carátulas propias se usa GitHub Pages (4.16).
+// En los datos se sigue guardando la dirección de siempre.
+function urlPublica(url){
+  const u = String(url || "").trim();
+  const base = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_RAMA}/`;
+  if(!u.toLowerCase().startsWith(base.toLowerCase())) return u;
+  return `https://${GITHUB_OWNER.toLowerCase()}.github.io/${GITHUB_REPO}/` + u.slice(base.length).split("?")[0];
+}
+// Si Pages aún no la tiene (carátula recién subida), se vuelve a la dirección original
+function urlRespaldo(src){
+  const base = `https://${GITHUB_OWNER.toLowerCase()}.github.io/${GITHUB_REPO}/`;
+  if(!src.startsWith(base)) return null;
+  return `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${GITHUB_RAMA}/` + src.slice(base.length).split("?")[0];
+}
+
 // Rejilla y tarjetas usan la miniatura de Covers/mini (4.15); si no existe, se carga la original
 function imgMiniatura(url){
   const mini = rutaCaratulaRepo(url) ? String(url).trim().replace(/\/(Covers)\/([^\/?#]+)(?=$|[?#])/i, "/$1/mini/$2") : url;
-  const original = mini !== url ? ` data-full="${escapeAttr(url)}"` : "";
-  return `<img src="${escapeAttr(mini)}"${original} loading="lazy" decoding="async" alt="">`;
+  const original = mini !== url ? ` data-full="${escapeAttr(urlPublica(url))}"` : "";
+  return `<img src="${escapeAttr(urlPublica(mini))}"${original} loading="lazy" decoding="async" alt="">`;
 }
 
 function construirCoverCard(a){
@@ -2994,8 +3009,11 @@ function procesarColaDimensiones(){
       }
     };
     img.onload = ()=> fin(img.naturalWidth ? img.naturalHeight + " × " + img.naturalWidth : "—");
-    img.onerror = ()=> fin("—");
-    img.src = url;
+    img.onerror = ()=>{
+      const respaldo = urlRespaldo(img.src);
+      if(respaldo) img.src = respaldo; else fin("—");
+    };
+    img.src = urlPublica(url);
   }
 }
 
@@ -3051,7 +3069,7 @@ function abrirDetalle(album){
 
   const portada = album["PORTADA"];
   $("#det-cover").innerHTML = portada
-    ? `<img src="${escapeAttr(portada)}" alt="">`
+    ? `<img src="${escapeAttr(urlPublica(portada))}" alt="">`
     : escapeHTML(album["ALBUM"] || "Sin carátula");
 
   // El precio se guarda con punto (9.99) pero se muestra con coma y dos decimales (9,99 €); si no es un número, se enseña tal cual
@@ -4519,7 +4537,7 @@ function markdownASimpleHTML(md){
 }
 function inlineMD(texto){
   let t = escapeHTML(texto);
-  t = t.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m,alt,url)=>`<img src="${url}" alt="${alt}">`);
+  t = t.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m,alt,url)=>`<img src="${urlPublica(url)}" alt="${alt}">`);
   t = t.replace(/\[([^\]]*)\]\(([^)]+)\)/g, (m,txt,url)=>`<a href="${url}" target="_blank" rel="noopener">${txt}</a>`);
   // Etiquetas HTML sencillas permitidas: <b> <strong> <i> <em> <u>
   t = t.replace(/&lt;(\/?)(b|strong|i|em|u)&gt;/gi, (m,c,tag)=>`<${c}${tag.toLowerCase()}>`);
@@ -6379,7 +6397,7 @@ function abrirBuscadorCaratula(){
   if(!albumSeleccionado) return;
   bcAlbum = albumSeleccionado;
   const actual = String(bcAlbum["PORTADA"]||"").trim();
-  $("#bc-actual-img").src = actual;
+  $("#bc-actual-img").src = urlPublica(actual);
   $("#bc-actual-img").style.visibility = actual ? "" : "hidden";
   $("#bc-actual-titulo").textContent = (bcAlbum["ARTISTA ALBUM"]||"") + (bcAlbum["ALBUM"] ? " — " + bcAlbum["ALBUM"] : "");
   const dim = DIM_CARATULAS.get(actual);
@@ -6651,7 +6669,7 @@ function htmlPastel(filas){
 function htmlTablaTop(entradas, textoValor){
   if(!entradas.length) return '<div class="st-vacio">Sin datos</div>';
   return '<div class="st-scroll"><table class="st-tabla"><tbody>' + entradas.map(a=>{
-    const cov = a["PORTADA"] ? `<img src="${escapeAttr(a["PORTADA"])}" alt="" loading="lazy">` : '<div class="ph"></div>';
+    const cov = a["PORTADA"] ? `<img src="${escapeAttr(urlPublica(a["PORTADA"]))}" alt="" loading="lazy">` : '<div class="ph"></div>';
     return `<tr data-id="${escapeAttr(claveEntrada(a))}"><td class="st-t-cov">${cov}</td>` +
       `<td><div class="st-t-tit">${escapeHTML(a["ALBUM"]||"(Sin título)")}</div><div class="st-t-art">${escapeHTML(a["ARTISTA ALBUM"]||"")}</div></td>` +
       `<td class="st-t-val">${escapeHTML(textoValor(a))}</td></tr>`;
@@ -8235,6 +8253,12 @@ document.addEventListener("error", ev=>{
     const full = img.dataset.full;
     delete img.dataset.full;
     img.src = full;
+    return;
+  }
+  const respaldo = urlRespaldo(img.getAttribute("src") || "");
+  if(respaldo){
+    delete img.dataset.original; delete img.dataset.intentos;
+    img.src = respaldo;
     return;
   }
   // Si la ventana ha cambiado de imagen (otra carátula), se empieza de cero
