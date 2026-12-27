@@ -1,0 +1,76 @@
+name: Miniaturas de caratulas
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Covers/*"
+      - ".github/workflows/miniaturas.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: miniaturas
+
+jobs:
+  miniaturas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install Pillow
+      - name: Crear miniaturas
+        run: |
+          python - <<'FIN'
+          import hashlib, json, os
+          from PIL import Image, ImageOps
+          ORIG, MINI = "Covers", "Covers/mini"
+          os.makedirs(MINI, exist_ok=True)
+          indice = os.path.join(MINI, "_indice.json")
+          antes = json.load(open(indice, encoding="utf-8")) if os.path.exists(indice) else {}
+          ahora = {}
+          for nombre in sorted(os.listdir(ORIG)):
+              ruta = os.path.join(ORIG, nombre)
+              ext = os.path.splitext(nombre)[1].lower()
+              if not os.path.isfile(ruta) or ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+                  continue
+              huella = hashlib.sha1(open(ruta, "rb").read()).hexdigest()
+              destino = os.path.join(MINI, nombre)
+              if antes.get(nombre) == huella and os.path.exists(destino):
+                  ahora[nombre] = huella
+                  continue
+              try:
+                  img = ImageOps.exif_transpose(Image.open(ruta))
+                  img.thumbnail((400, 400), Image.LANCZOS)
+                  if ext in (".jpg", ".jpeg"):
+                      img = img.convert("RGB")
+                  img.save(destino, quality=82)
+                  ahora[nombre] = huella
+                  print("Creada:", nombre)
+              except Exception as e:
+                  print("No se pudo:", nombre, e)
+          # Borra las miniaturas cuya imagen original ya no existe
+          for nombre in os.listdir(MINI):
+              if nombre != "_indice.json" and nombre not in ahora:
+                  os.remove(os.path.join(MINI, nombre))
+          json.dump(ahora, open(indice, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          FIN
+      - name: Guardar y publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Covers/mini
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Actualizar miniaturas"
+          git pull --rebase
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
