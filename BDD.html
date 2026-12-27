@@ -1626,7 +1626,7 @@ try{ aplicarFuenteLetra(localStorage.getItem("tipo_letra") || "original"); }catc
     <div class="pc-titulo"><span class="l-mi">Mi</span>colección</div>
   </div>
   <div class="pc-texto" id="pc-texto">Cargando…</div>
-  <div class="pc-version">Versión 4.13</div>
+  <div class="pc-version">Versión 4.14</div>
   <div class="pc-barra"><span></span></div>
 </div>
 
@@ -8189,6 +8189,57 @@ if(sesionActual) cargarDatos(); else ocultarPantallaCarga();
   new MutationObserver(clasificar).observe(el, { childList: true, characterData: true, subtree: true });
   clasificar();
 })();
+
+/* ---------- Reintentar carátulas que no cargan (4.14) ----------
+   En iPad/móvil alguna descarga falla de forma puntual y la imagen se quedaba en blanco.
+   El evento "error" de las imágenes no burbujea, por eso se escucha en fase de captura. */
+const ESPERAS_CARATULA = [800, 2500, 6000, 15000];
+const SELECTOR_CARATULAS = ".cover img, .fc-cover img, #det-cover img, #caratula-grande";
+function reintentarCaratula(img){
+  const original = img.dataset.original || img.getAttribute("src");
+  if(!original || img.dataset.esperando) return;
+  const n = Number(img.dataset.intentos || 0);
+  if(n >= ESPERAS_CARATULA.length) return;
+  img.dataset.original = original;
+  img.dataset.intentos = n + 1;
+  img.dataset.esperando = "1";
+  setTimeout(()=>{
+    delete img.dataset.esperando;
+    if(!img.isConnected || img.dataset.original !== original) return;
+    let url = original;
+    try{
+      const u = new URL(original, location.href);
+      // Solo en las carátulas propias se añade un parámetro, para que Safari no reutilice el fallo guardado
+      if(u.origin === location.origin || /(\.github\.io|raw\.githubusercontent\.com)$/.test(u.hostname)){
+        u.searchParams.set("r", n + 1);
+        url = u.href;
+      }
+    }catch(e){}
+    img.removeAttribute("src");
+    img.src = url;
+  }, ESPERAS_CARATULA[n] + Math.random() * 700);   // el azar evita que se repitan todas a la vez
+}
+document.addEventListener("error", ev=>{
+  const img = ev.target;
+  if(!(img instanceof HTMLImageElement) || !img.matches(SELECTOR_CARATULAS)) return;
+  // Si la ventana ha cambiado de imagen (otra carátula), se empieza de cero
+  const actual = img.getAttribute("src") || "";
+  if(img.dataset.original && !actual.startsWith(img.dataset.original.split("?")[0]) && !/[?&]r=\d/.test(actual)){
+    delete img.dataset.original; delete img.dataset.intentos;
+  }
+  reintentarCaratula(img);
+}, true);
+// Al recuperar la conexión o volver a la pestaña, se repasan las que sigan sin cargar
+function repasarCaratulas(){
+  document.querySelectorAll(SELECTOR_CARATULAS).forEach(img=>{
+    if(img.getAttribute("src") && img.complete && !img.naturalWidth){
+      delete img.dataset.intentos;
+      reintentarCaratula(img);
+    }
+  });
+}
+window.addEventListener("online", repasarCaratulas);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) repasarCaratulas(); });
 </script>
 </body>
 </html>
