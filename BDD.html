@@ -1626,7 +1626,7 @@ try{ aplicarFuenteLetra(localStorage.getItem("tipo_letra") || "original"); }catc
     <div class="pc-titulo"><span class="l-mi">Mi</span>colección</div>
   </div>
   <div class="pc-texto" id="pc-texto">Cargando…</div>
-  <div class="pc-version">Versión 4.14</div>
+  <div class="pc-version">Versión 4.15</div>
   <div class="pc-barra"><span></span></div>
 </div>
 
@@ -2855,13 +2855,20 @@ function insigniaDiscos(a){
   return `<span class="badge-discos" title="Álbum de ${n} discos"><svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.6"/><circle cx="13" cy="7" r="5.6"/></svg>${n} CD</span>`;
 }
 
+// Rejilla y tarjetas usan la miniatura de Covers/mini (4.15); si no existe, se carga la original
+function imgMiniatura(url){
+  const mini = rutaCaratulaRepo(url) ? String(url).trim().replace(/\/(Covers)\/([^\/?#]+)(?=$|[?#])/i, "/$1/mini/$2") : url;
+  const original = mini !== url ? ` data-full="${escapeAttr(url)}"` : "";
+  return `<img src="${escapeAttr(mini)}"${original} loading="lazy" decoding="async" alt="">`;
+}
+
 function construirCoverCard(a){
   const card = document.createElement("div");
   card.className = "album-card";
   if(albumSeleccionado && albumSeleccionado.ALBUM_ID === a.ALBUM_ID) card.classList.add("selec");
   const portada = a["PORTADA"];
   card.innerHTML = `
-    <div class="cover">${portada ? `<img src="${escapeAttr(portada)}" loading="lazy" alt="">` : escapeHTML(a["ALBUM"]||"")}</div>
+    <div class="cover">${portada ? `${imgMiniatura(portada)}` : escapeHTML(a["ALBUM"]||"")}</div>
     <div class="album-titulo">${escapeHTML(a["ALBUM"]||"(Sin título)")}</div>
     <div class="album-artista">${escapeHTML(a["ARTISTA ALBUM"]||"")}</div>
     ${insigniaDiscos(a)}${insigniaRevisado(a)}
@@ -2877,7 +2884,7 @@ function construirFilaCard(a){
   fila.className = "fila-card";
   if(albumSeleccionado && albumSeleccionado.ALBUM_ID === a.ALBUM_ID) fila.classList.add("selec");
   fila.innerHTML = `
-    <div class="fc-cover">${portada ? `<img src="${escapeAttr(portada)}" loading="lazy" alt="">` : ""}</div>
+    <div class="fc-cover">${portada ? `${imgMiniatura(portada)}` : ""}</div>
     <div class="fc-info">
       <div class="fc-titulo">${escapeHTML(a["ALBUM"]||"(Sin título)")}</div>
       <div class="fc-artista">${escapeHTML(a["ARTISTA ALBUM"]||"")}</div>
@@ -6537,6 +6544,7 @@ document.addEventListener("load", ev=>{
   const img = ev.target;
   if(!img || img.tagName !== "IMG") return;
   if(!img.closest(".cover, .fc-cover, #det-cover")) return;
+  if(img.dataset.full) return;   // en una miniatura las medidas no son las de la carátula
   if(img.naturalWidth && img.naturalHeight){
     img.title = `${img.naturalHeight} × ${img.naturalWidth} px (alto × ancho)`;
   }
@@ -8222,6 +8230,13 @@ function reintentarCaratula(img){
 document.addEventListener("error", ev=>{
   const img = ev.target;
   if(!(img instanceof HTMLImageElement) || !img.matches(SELECTOR_CARATULAS)) return;
+  // Falta la miniatura (o falló): se pasa a la original
+  if(img.dataset.full){
+    const full = img.dataset.full;
+    delete img.dataset.full;
+    img.src = full;
+    return;
+  }
   // Si la ventana ha cambiado de imagen (otra carátula), se empieza de cero
   const actual = img.getAttribute("src") || "";
   if(img.dataset.original && !actual.startsWith(img.dataset.original.split("?")[0]) && !/[?&]r=\d/.test(actual)){
