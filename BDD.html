@@ -486,6 +486,8 @@ try{ aplicarFuenteLetra(localStorage.getItem("tipo_letra") || "original"); }catc
   #det-escuchas-txt{color:var(--muted);font-size:calc(12.5px * var(--ft,1));}
   /* Carátula en grande */
   #det-cover img{cursor:zoom-in;}
+  .det-sin-caratula{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:8px;background:transparent;border:0;color:inherit;font:inherit;text-align:center;cursor:pointer;overflow:hidden;}
+  .det-sin-caratula .dsc-accion{color:var(--accent);font-weight:600;font-size:calc(13px * var(--ft,1));}
   #modal-fondo-caratula{display:none;position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:80;align-items:center;justify-content:center;}
   #modal-fondo-caratula.abierto{display:flex;}
   #modal-caratula{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:94vw;}
@@ -1626,7 +1628,7 @@ try{ aplicarFuenteLetra(localStorage.getItem("tipo_letra") || "original"); }catc
     <div class="pc-titulo"><span class="l-mi">Mi</span>colección</div>
   </div>
   <div class="pc-texto" id="pc-texto">Cargando…</div>
-  <div class="pc-version">Versión 4.16</div>
+  <div class="pc-version">Versión 4.17</div>
   <div class="pc-barra"><span></span></div>
 </div>
 
@@ -3070,7 +3072,7 @@ function abrirDetalle(album){
   const portada = album["PORTADA"];
   $("#det-cover").innerHTML = portada
     ? `<img src="${escapeAttr(urlPublica(portada))}" alt="">`
-    : escapeHTML(album["ALBUM"] || "Sin carátula");
+    : `<button type="button" class="det-sin-caratula"><span>${escapeHTML(album["ALBUM"] || "Sin carátula")}</span><span class="dsc-accion">🔍 Buscar carátula</span></button>`;
 
   // El precio se guarda con punto (9.99) pero se muestra con coma y dos decimales (9,99 €); si no es un número, se enseña tal cual
   const precioTexto = v => !v ? `<span class="vacio">—</span>` : (/\d/.test(String(v)) ? fmtEuro(numeroDe(v)) : escapeHTML(String(v)));
@@ -6262,7 +6264,9 @@ function cerrarCaratulaGrande(){
   $("#modal-fondo-caratula").classList.remove("abierto");
   $("#caratula-grande").removeAttribute("src");
 }
-$("#det-cover").addEventListener("click", e=>{ if(e.target.tagName === "IMG") abrirCaratulaGrande(); });
+$("#det-cover").addEventListener("click", e=>{ if(e.target.tagName === "IMG") abrirCaratulaGrande();
+  else if(e.target.closest(".det-sin-caratula")) abrirBuscadorCaratula();   // álbum sin carátula (4.17)
+});
 $("#cerrar-modal-caratula").addEventListener("click", cerrarCaratulaGrande);   // solo se cierra con la ✕
 
 /* ---------- Buscar otra carátula en internet (desde la carátula en grande) ---------- */
